@@ -163,6 +163,8 @@ textarea { min-height: 70px; resize: vertical; }
 .day.predicted { background: var(--c-pred-bg); color: var(--c-pred-fg); border: 2px dashed var(--c-pred-border); }
 .day.fertile { background: var(--c-fert-bg); color: var(--c-fert-fg); border: 1px solid var(--c-fert-border); }
 .day.ovulation { background: var(--c-ov-bg); color: var(--c-ov-fg); font-weight: 700; }
+.day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.day .marks { font-size: 12px; line-height: 1; letter-spacing: -1px; white-space: nowrap; max-width: 100%; overflow: hidden; }
 .day .dot {
   position: absolute; bottom: 4px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px;
   border-radius: 50%; background: var(--accent);
@@ -277,3 +279,33 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .pain-list li:last-child { border-bottom: 0; }
 .pbadge { flex: 0 0 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 700; }
 .pnote { margin-top: 4px; font-size: 14px; white-space: pre-wrap; background: var(--bg); border-radius: 8px; padding: 6px 8px; }
+
+/* Метки и заметки */
+.notes-group { background: var(--bg); border-radius: 12px; padding: 12px; }
+.chip.add-tag { border-style: dashed; color: var(--accent); }
+.chip .x { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 0 0 6px; cursor: pointer; }
+.emoji-pick .chip { font-size: 20px; padding: 4px 8px; }
+.tag-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.tag-stat { background: var(--bg); border-radius: 999px; padding: 5px 10px; font-size: 13px; }
+.tag-stat i { font-style: normal; font-size: 12px; }
+.notes-list { list-style: none; margin: 8px 0; padding: 0; }
+.notes-list li { padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.notes-list li:last-child { border-bottom: 0; }
+
+/* PIN */
+#lock { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+#lock[hidden] { display: none; }
+body.locked main, body.locked .tabbar, body.locked .topbar { visibility: hidden; }
+.lock-box { width: 100%; max-width: 300px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.lock-logo { font-size: 28px; font-weight: 700; color: var(--accent); }
+.dots { display: flex; gap: 14px; margin: 6px 0; }
+.dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--text); }
+.dots i.on { background: var(--text); }
+.dots.shake { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+#lockMsg { color: var(--alert-line); min-height: 18px; }
+#lockPad { display: grid; grid-template-columns: repeat(3, 72px); gap: 14px; }
+#lockPad button { height: 72px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 26px; cursor: pointer; }
+#lockPad button:active { background: var(--accent-soft); }
+.linkbtn { border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; padding: 6px; }
+.linkbtn[hidden] { display: none; }

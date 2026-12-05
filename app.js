@@ -37,6 +37,15 @@
     menstrual: "Месячные", follicular: "Фолликулярная фаза", fertile: "Фертильное окно",
     ovulation: "Овуляция (оценка)", luteal: "Лютеиновая фаза", unknown: "Нет данных"
   };
+  // Метки дня: встроенные + свои (state.settings.customTags)
+  const DEFAULT_TAGS = [
+    { id: "sex", emoji: "❤️", label: "Секс" }, { id: "caress", emoji: "🤗", label: "Ласки" },
+    { id: "sweet", emoji: "🍫", label: "Хочется сладкого" }, { id: "salty", emoji: "🥨", label: "Хочется солёного" },
+    { id: "date", emoji: "🌹", label: "Свидание" }, { id: "sport", emoji: "🏃‍♀️", label: "Спорт" },
+    { id: "stress", emoji: "😣", label: "Стресс" }, { id: "alcohol", emoji: "🍷", label: "Алкоголь" }
+  ];
+  const allTags = () => [...DEFAULT_TAGS, ...(state.settings.customTags || [])];
+  const tagById = id => allTags().find(t => t.id === id) || { id, emoji: "🏷️", label: "Удалённая метка" };
   const LABEL = Object.fromEntries([...SYMPTOMS, ...FLOW, ...MOOD, ...ENERGY, ...PAIN_PLACES, ...PAIN_TYPES, ...PAIN_HELP]);
 
   // ---------- Даты (строки YYYY-MM-DD, без часовых поясов) ----------
@@ -65,7 +74,7 @@
     return logs || {};
   }
   function load() {
-    const empty = { periods: [], logs: {}, settings: { name: "", defaultCycle: 28, defaultPeriod: 5 } };
+    const empty = { periods: [], logs: {}, settings: { name: "", defaultCycle: 28, defaultPeriod: 5, customTags: [], pinHash: null } };
     try {
       const raw = localStorage.getItem(STORE_KEY);
       if (!raw) return empty;
@@ -282,13 +291,18 @@
       }).join("")}</div></div>`;
     el.innerHTML = `
       <h2>${compact ? "Как сегодня?" : "Отметки за " + human(date)}</h2>
+      <div class="group notes-group"><div class="group-title">Метки</div><div class="chips">
+        ${allTags().map(t => `<button type="button" class="chip tag ${(log.tags || []).includes(t.id) ? "on" : ""}" data-field="tags" data-v="${t.id}" data-multi="1">${t.emoji} ${esc(t.label)}</button>`).join("")}
+        <button type="button" class="chip add-tag" data-addtag>+ Своя метка</button></div>
+        <div class="group-title" style="margin-top:12px">Заметка</div>
+        <textarea data-text="note" placeholder="Что угодно о дне: настроение, события, желания…">${esc(log.note || "")}</textarea>
+      </div>
       ${chipGroup("Выделения", "flow", FLOW, false, "flow")}
       ${painBlock(log, chipGroup)}
       ${chipGroup("Настроение", "mood", MOOD, false)}
       ${chipGroup("Энергия", "energy", ENERGY, false)}
       ${chipGroup("Симптомы", "symptoms", SYMPTOMS, true)}
-      <div class="group"><div class="group-title">Заметка</div>
-      <textarea data-text="note" placeholder="Например: плохо спала, много работы">${esc(log.note || "")}</textarea></div>`;
+`;
     el.querySelectorAll(".chip").forEach(btn => btn.onclick = () => {
       const l = Object.assign({}, state.logs[date] || {});
       const f = btn.dataset.field, v = btn.dataset.v;
@@ -298,6 +312,7 @@
       setLog(date, l);
       renderDayLog(el, date, compact);
     });
+    el.querySelector("[data-addtag]").onclick = () => openTagSheet(compact ? null : () => openDaySheet(date));
     // сила боли 0–10
     el.querySelectorAll("[data-pscore]").forEach(btn => btn.onclick = () => {
       const l = Object.assign({}, state.logs[date] || {});
@@ -401,12 +416,42 @@
       if (rec.has(s)) cls.push("period");
       else if (proj[s] && s >= a.today) cls.push(proj[s]);
       else if (proj[s] && proj[s] !== "predicted") cls.push(proj[s]);
-      const has = state.logs[s];
-      html += `<button type="button" class="${cls.join(" ")}" data-date="${s}" aria-label="${human(s)}">${d.getDate()}${has ? '<i class="dot"></i>' : ""}</button>`;
+      html += `<button type="button" class="${cls.join(" ")}" data-date="${s}" aria-label="${human(s)}"><span class="num">${d.getDate()}</span>${dayMarks(state.logs[s])}</button>`;
     }
     const grid = $("#calGrid");
     grid.innerHTML = html;
     grid.querySelectorAll(".day").forEach(b => b.onclick = () => openDaySheet(b.dataset.date));
+  }
+
+  // значки дня в календаре: метки (до 3), 📝 для заметки без меток, точка для прочих отметок
+  function dayMarks(l) {
+    if (!l) return "";
+    const tags = (l.tags || []).map(tagById);
+    if (tags.length) {
+      const shown = tags.length > 3 ? tags.slice(0, 2) : tags;
+      return `<span class="marks">${shown.map(t => t.emoji).join("")}${tags.length > 3 ? "+" : ""}</span>`;
+    }
+    if (l.note && l.note.trim()) return `<span class="marks">📝</span>`;
+    return '<i class="dot"></i>';
+  }
+
+  // своя метка
+  function openTagSheet(after) {
+    openSheet(`<div class="row between"><h2>Своя метка</h2><button class="icon-btn" value="close" aria-label="Закрыть">×</button></div>
+      <label class="field">Значок (эмодзи)<input type="text" id="tgEmoji" maxlength="8" placeholder="например 🍦"></label>
+      <label class="field">Название<input type="text" id="tgLabel" maxlength="24" placeholder="например: Хочется мороженого"></label>
+      <div class="chips emoji-pick">${["🍦","🍕","☕","🎬","💋","🛁","😴","🤒","💊","🤰","✈️","🎉","😢","😡","🥰","⭐"].map(e => `<button type="button" class="chip" data-emo="${e}">${e}</button>`).join("")}</div>
+      <div class="sheet-actions"><button type="button" class="btn accent" id="tgSave">Добавить</button></div>`, () => {
+      document.querySelectorAll("[data-emo]").forEach(b => b.onclick = () => ($("#tgEmoji").value = b.dataset.emo));
+      $("#tgSave").onclick = () => {
+        const emoji = $("#tgEmoji").value.trim() || "🏷️", label = $("#tgLabel").value.trim();
+        if (!label) { alert("Введите название метки."); return; }
+        state.settings.customTags = [...(state.settings.customTags || []), { id: "c_" + uid(), emoji, label }];
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+        sheet().close();
+        after && after();
+      };
+    });
   }
 
   // ---------- Окна ----------
@@ -519,6 +564,7 @@
       : `<p class="muted small">Отмечайте симптомы на вкладке «Сегодня» — здесь появится, какие из них повторяются и когда.</p>`);
 
     renderPainDiary(a);
+    renderNotes(a);
 
     $("#periodList").innerHTML = a.periods.length ? [...a.periods].reverse().map((p, i, arr) => {
       const len = p.end ? diff(p.start, p.end) + 1 : null;
@@ -531,8 +577,42 @@
     $("#periodList").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => openPeriodSheet(state.periods.find(p => p.id === b.dataset.edit)));
 
     $("#setName").value = state.settings.name || "";
+    renderSettingsExtra();
     $("#setCycle").value = state.settings.defaultCycle;
     $("#setPeriod").value = state.settings.defaultPeriod;
+  }
+
+  // ---------- Заметки и метки ----------
+  let notesShowAll = false;
+  function renderNotes(a) {
+    const el = $("#notesCard");
+    const days = Object.entries(state.logs).filter(([, l]) => (l.tags && l.tags.length) || (l.note && l.note.trim()))
+      .sort((x, y) => y[0].localeCompare(x[0]));
+    if (!days.length) {
+      el.innerHTML = `<h2>Заметки и метки</h2><p class="muted small">Ставьте метки (❤️ секс, 🤗 ласки, 🍫 хочется сладкого…) и пишите заметки на вкладке «Сегодня» или нажав на день в календаре. Здесь появится их список и статистика.</p>`;
+      return;
+    }
+    // сколько раз каждая метка за последние 90 дней и сколько из них — в неделю перед месячными
+    const since = addDays(a.today, -90);
+    const starts = a.periods.map(p => p.start);
+    const isPre = d => starts.some(s => { const k = diff(d, s); return k >= 1 && k <= 7; });
+    const counts = {};
+    for (const [d, l] of days) if (d >= since) for (const t of l.tags || []) {
+      counts[t] = counts[t] || { n: 0, pre: 0 }; counts[t].n++; if (isPre(d)) counts[t].pre++;
+    }
+    const rows = Object.entries(counts).sort((x, y) => y[1].n - x[1].n);
+    const shown = notesShowAll ? days : days.slice(0, 15);
+    el.innerHTML = `<h2>Заметки и метки</h2>
+      ${rows.length ? `<div class="group-title">За последние 90 дней</div><div class="tag-stats">${rows.map(([id, c]) => { const t = tagById(id);
+        return `<span class="tag-stat">${t.emoji} ${esc(t.label)} <b>${c.n}</b>${c.pre ? `<i class="muted"> · ${c.pre} за неделю до мес.</i>` : ""}</span>`; }).join("")}</div>` : ""}
+      <ul class="notes-list">${shown.map(([d, l]) => {
+        const p = a.periods.filter(p => p.start <= d).pop();
+        return `<li data-date="${d}"><div><b>${humanY(d)}</b> <span class="muted small">${p ? diff(p.start, d) + 1 + "-й день цикла" : ""}</span></div>
+          ${l.tags && l.tags.length ? `<div class="small">${l.tags.map(id => { const t = tagById(id); return `${t.emoji} ${esc(t.label)}`; }).join(" · ")}</div>` : ""}
+          ${l.note && l.note.trim() ? `<div class="pnote">${esc(l.note)}</div>` : ""}</li>`; }).join("")}</ul>
+      ${days.length > 15 ? `<button type="button" class="btn small" id="notesMore">${notesShowAll ? "Свернуть" : `Показать все (${days.length})`}</button>` : ""}`;
+    el.querySelectorAll("li[data-date]").forEach(li => li.onclick = () => openDaySheet(li.dataset.date));
+    const more = $("#notesMore"); if (more) more.onclick = () => { notesShowAll = !notesShowAll; renderNotes(analyze()); };
   }
 
   // ---------- Дневник боли ----------
@@ -600,6 +680,23 @@
     else fallback();
   }
 
+  function renderSettingsExtra() {
+    const ct = state.settings.customTags || [];
+    $("#customTags").innerHTML = ct.length ? ct.map(t => `<span class="chip">${t.emoji} ${esc(t.label)} <button type="button" class="x" data-deltag="${t.id}" aria-label="Удалить метку">×</button></span>`).join("")
+      : `<span class="muted small">Своих меток пока нет. Добавить можно в отметках дня кнопкой «+ Своя метка».</span>`;
+    $("#customTags").querySelectorAll("[data-deltag]").forEach(b => b.onclick = () => {
+      const t = ct.find(x => x.id === b.dataset.deltag);
+      if (!confirm(`Удалить метку «${t.label}»? В днях, где она стояла, она тоже исчезнет.`)) return;
+      state.settings.customTags = ct.filter(x => x.id !== t.id);
+      for (const l of Object.values(state.logs)) if (l.tags) l.tags = l.tags.filter(id => id !== t.id);
+      save();
+    });
+    const on = !!state.settings.pinHash;
+    $("#pinState").textContent = on ? "PIN-код включён" : "PIN-код выключен";
+    $("#pinSet").textContent = on ? "Изменить PIN" : "Включить PIN";
+    $("#pinOff").hidden = !on;
+  }
+
   // ---------- Советы ----------
   function tipHtml(t) {
     return `<h3>${esc(t.title)}</h3><p>${esc(t.text)}</p><div class="lvl">Основание: ${esc(t.level)}</div>
@@ -663,7 +760,9 @@
   $("#setCycle").onchange = e => { const v = +e.target.value; if (v >= 20 && v <= 45) { state.settings.defaultCycle = v; save(); } };
   $("#setPeriod").onchange = e => { const v = +e.target.value; if (v >= 2 && v <= 10) { state.settings.defaultPeriod = v; save(); } };
   $("#exportBtn").onclick = () => {
-    const blob = new Blob([JSON.stringify(Object.assign({ app: "cycle-tracker", version: 1, exported: new Date().toISOString() }, state), null, 2)], { type: "application/json" });
+    const copy = Object.assign({ app: "cycle-tracker", version: 1, exported: new Date().toISOString() }, state,
+      { settings: Object.assign({}, state.settings, { pinHash: null, pinSalt: null }) });
+    const blob = new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = `cycle-backup-${todayIso()}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -677,7 +776,8 @@
         if (!Array.isArray(d.periods)) throw new Error();
         if (!confirm(`Заменить текущие данные данными из файла (${d.periods.length} записей месячных)?`)) return;
         state = { periods: d.periods.filter(p => /^\d{4}-\d\d-\d\d$/.test(p.start)).map(p => ({ id: p.id || uid(), start: p.start, end: p.end || null })),
-          logs: migrate(d.logs), settings: Object.assign({ name: "", defaultCycle: 28, defaultPeriod: 5 }, d.settings || {}) };
+          logs: migrate(d.logs), settings: Object.assign({ name: "", defaultCycle: 28, defaultPeriod: 5, customTags: [] }, d.settings || {},
+            { pinHash: state.settings.pinHash, pinSalt: state.settings.pinSalt }) };
         save(); alert("Данные восстановлены.");
       } catch (err) { alert("Файл не похож на копию данных этого приложения."); }
       e.target.value = "";
@@ -688,6 +788,74 @@
     if (!confirm("Удалить ВСЕ записи? Это нельзя отменить. Сначала лучше сохранить копию.")) return;
     state = { periods: [], logs: {}, settings: state.settings }; save();
   };
+
+  // ---------- PIN-код ----------
+  // Защита от случайного просмотра: хранится только хэш PIN (SHA-256 с солью). Это не шифрование данных.
+  async function hashPin(pin) {
+    const salt = state.settings.pinSalt || "";
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + pin));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  let lockMode = null, pinBuf = "", pinFirst = "", fails = 0, waitUntil = 0;
+  function showLock(mode) {
+    lockMode = mode; pinBuf = ""; pinFirst = "";
+    const L = $("#lock");
+    L.hidden = false; document.body.classList.add("locked");
+    $("#lockTitle").textContent = mode === "unlock" ? "Введите PIN" : "Придумайте PIN из 4 цифр";
+    $("#lockForgot").hidden = mode !== "unlock";
+    $("#lockCancel").hidden = mode === "unlock";
+    $("#lockMsg").textContent = "";
+    drawDots();
+  }
+  function hideLock() { $("#lock").hidden = true; document.body.classList.remove("locked"); lockMode = null; }
+  function drawDots() { $("#lockDots").innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < pinBuf.length ? "on" : ""}"></i>`).join(""); }
+  function lockError(msg) {
+    $("#lockMsg").textContent = msg; pinBuf = ""; drawDots();
+    const d = $("#lockDots"); d.classList.remove("shake"); void d.offsetWidth; d.classList.add("shake");
+  }
+  async function pinDigit(k) {
+    if (Date.now() < waitUntil) { lockError(`Подождите ${Math.ceil((waitUntil - Date.now()) / 1000)} с`); return; }
+    if (k === "del") { pinBuf = pinBuf.slice(0, -1); drawDots(); return; }
+    if (pinBuf.length >= 4) return;
+    pinBuf += k; drawDots();
+    if (pinBuf.length < 4) return;
+    if (lockMode === "unlock") {
+      if (await hashPin(pinBuf) === state.settings.pinHash) { fails = 0; hideLock(); }
+      else { fails++; if (fails >= 5) waitUntil = Date.now() + 30000 * (fails - 4); lockError(fails >= 5 ? "Неверный PIN. Пауза 30 секунд" : "Неверный PIN"); }
+    } else if (!pinFirst) {
+      pinFirst = pinBuf; pinBuf = ""; $("#lockTitle").textContent = "Повторите PIN"; $("#lockMsg").textContent = ""; drawDots();
+    } else if (pinFirst !== pinBuf) {
+      pinFirst = ""; $("#lockTitle").textContent = "Придумайте PIN из 4 цифр"; lockError("PIN не совпал, попробуйте ещё раз");
+    } else {
+      state.settings.pinSalt = uid() + uid();
+      state.settings.pinHash = await hashPin(pinBuf);
+      hideLock(); save(); alert("PIN-код включён. Его нельзя восстановить — запомните его.");
+    }
+  }
+  document.querySelectorAll("#lockPad [data-k]").forEach(b => b.onclick = () => pinDigit(b.dataset.k));
+  document.addEventListener("keydown", e => { if (!lockMode) return; if (/^\d$/.test(e.key)) pinDigit(e.key); else if (e.key === "Backspace") pinDigit("del"); });
+  $("#lockCancel").onclick = () => hideLock();
+  $("#lockForgot").onclick = () => {
+    if (!confirm("PIN восстановить нельзя. Сбросить PIN можно только вместе со ВСЕМИ записями. Удалить все данные?")) return;
+    if (!confirm("Точно удалить все записи без возможности восстановления?")) return;
+    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+    location.reload();
+  };
+  $("#pinSet").onclick = () => {
+    if (!(window.crypto && crypto.subtle)) { alert("PIN недоступен: откройте приложение по адресу https://"); return; }
+    showLock("set");
+  };
+  $("#pinOff").onclick = () => {
+    if (!confirm("Выключить PIN-код?")) return;
+    state.settings.pinHash = null; state.settings.pinSalt = null; save();
+  };
+  // повторная блокировка, если приложение было свёрнуто больше минуты
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (state.settings.pinHash && !lockMode && Date.now() - hiddenAt > 60000) showLock("unlock");
+  });
+  if (state.settings.pinHash) showLock("unlock");
 
   renderGlossary();
   render();
